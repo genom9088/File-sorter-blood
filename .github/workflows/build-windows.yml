@@ -32,28 +32,6 @@ jobs:
           # Verify installation
           & "$bloodPath\blood.exe" --version
 
-      - name: Install Clang and MSVC Build Tools
-        shell: pwsh
-        run: |
-          # Install LLVM/Clang via winget
-          winget install -e --id LLVM.LLVM --accept-package-agreements --accept-source-agreements
-          
-          # Install MSVC Build Tools
-          winget install -e --id Microsoft.VisualStudio.2022.BuildTools --accept-package-agreements --accept-source-agreements
-          
-          # Add LLVM to PATH
-          echo "C:\Program Files\LLVM\bin" | Out-File -FilePath $env:GITHUB_PATH -Append
-          
-          # Configure MSVC environment
-          $vswhere = "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe"
-          $msvcPath = & $vswhere -latest -products * -requires Microsoft.Component.MSBuild -property installationPath
-          if ($msvcPath) {
-            $vcvars = "$msvcPath\VC\Auxiliary\Build\vcvars64.bat"
-            if (Test-Path $vcvars) {
-              echo "VCVARS=$vcvars" | Out-File -FilePath $env:GITHUB_ENV -Append
-            }
-          }
-
       - name: Run tests
         shell: pwsh
         run: |
@@ -62,12 +40,11 @@ jobs:
       - name: Build Windows executable
         shell: pwsh
         run: |
-          # Setup MSVC environment if available
-          if ($env:VCVARS) {
-            cmd /c "$env:VCVARS && blood build -o dist/FileSorter.exe"
-          } else {
-            blood build -o dist/FileSorter.exe
-          }
+          # Create dist directory
+          New-Item -ItemType Directory -Force -Path dist | Out-Null
+          
+          # Build using blood
+          blood build -o dist/FileSorter.exe
 
       - name: Upload Windows executable
         uses: actions/upload-artifact@v4

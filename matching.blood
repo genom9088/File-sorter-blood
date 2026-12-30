@@ -1,0 +1,200 @@
+namespace file_sorter.matching
+
+// Normalize a name: replace underscore with space, remove dots
+pub fn normalize_name(value: str) -> str {
+    value.replace("_", " ").replace(".", "")
+}
+
+// Parse masks from a comma-separated string
+pub fn parse_masks(value: str) -> Vec<str> {
+    let parts = value.split(",")
+    let result = Vec.new<str>()
+    for part in parts {
+        let trimmed = part.trim()
+        if !trimmed.is_empty() {
+            result.push(trimmed)
+        }
+    }
+    result
+}
+
+// Check if a character is a letter (not digit, not underscore, not punctuation)
+fn is_letter(c: u8) -> bool {
+    (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || c >= 0x80
+}
+
+// Convert ASCII character to lowercase
+fn to_lower(c: u8) -> u8 {
+    if c >= 'A' && c <= 'Z' {
+        c + 32
+    } else {
+        c
+    }
+}
+
+// Check if the pattern appears in the text as a whole word
+// (bounded by non-letter characters or string boundaries), case-insensitive
+fn contains_whole_word(text: str, pattern: str) -> bool {
+    if pattern.is_empty() || text.is_empty() {
+        return false
+    }
+    let text_bytes = std.bytes.of_str(text)
+    let pattern_bytes = std.bytes.of_str(pattern)
+    let text_len = text_bytes.len()
+    let pattern_len = pattern_bytes.len()
+    if pattern_len > text_len {
+        return false
+    }
+    
+    let max_start = text_len - pattern_len
+    for i in 0..=max_start {
+        // Check if pattern matches at position i (case-insensitive)
+        let matches = true
+        for j in 0..pattern_len {
+            if to_lower(text_bytes[i + j]) != to_lower(pattern_bytes[j]) {
+                matches = false
+                break
+            }
+        }
+        if matches {
+            // Check character before (if any)
+            let before_ok = i == 0 || !is_letter(text_bytes[i - 1])
+            // Check character after (if any)
+            let after_pos = i + pattern_len
+            let after_ok = after_pos >= text_len || !is_letter(text_bytes[after_pos])
+            if before_ok && after_ok {
+                return true
+            }
+        }
+    }
+    false
+}
+
+// Compile a mask for a specific folder name
+// Mask format: literal parts with %n% placeholder for folder name
+fn compile_mask(mask: str, folder_name: str) -> str {
+    let normalized_mask = normalize_name(mask)
+    let normalized_folder = normalize_name(folder_name)
+    let parts = normalized_mask.split("%n%")
+    
+    if parts.len() == 1 {
+        // No placeholder, use mask as-is
+        return normalized_mask
+    }
+    
+    // Replace %n% with folder name
+    let result = parts[0].clone()
+    for i in 1..parts.len() {
+        result.push(normalized_folder)
+        result.push(parts[i])
+    }
+    result
+}
+
+// Get the stem of a file name (without extension)
+fn get_stem(file_name: str) -> str {
+    let bytes = std.bytes.of_str(file_name)
+    let len = bytes.len()
+    if len == 0 {
+        return ""
+    }
+    // Find last dot from the end
+    let dot_pos: Option<u64> = .None
+    for i in 0..len {
+        let pos = len - 1 - i
+        if bytes[pos] == '.' {
+            dot_pos = .Some(pos)
+            break
+        }
+    }
+    if dot_pos is .Some(pos) {
+        if pos == 0 {
+            return file_name.clone()
+        }
+        return file_name[0..pos].clone()
+    }
+    file_name.clone()
+}
+
+// Check if a file name matches a folder using a mask
+pub fn matches_mask(file_name: str, folder_name: str, mask: str) -> bool {
+    let pattern = compile_mask(mask, folder_name)
+    if pattern.is_empty() {
+        return false
+    }
+    
+    // Try full name first
+    let full_normalized = normalize_name(file_name)
+    if contains_whole_word(full_normalized, pattern) {
+        return true
+    }
+    
+    // Try stem (without extension)
+    let stem = get_stem(file_name)
+    let stem_normalized = normalize_name(stem)
+    if stem_normalized != full_normalized {
+        if contains_whole_word(stem_normalized, pattern) {
+            return true
+        }
+    }
+    
+    false
+}
+
+// Find all folders that match a file name
+pub fn find_matching_folders(file_name: str, folder_names: Vec<str>, masks: Vec<str>) -> Vec<str> {
+    let result = Vec.new<str>()
+    for folder in folder_names {
+        for mask in masks {
+            if matches_mask(file_name, folder, mask) {
+                result.push(folder.clone())
+                break
+            }
+        }
+    }
+    result
+}
+
+test "normalize name replaces underscore and removes dot" {
+    assert normalize_name("my_file.txt") == "my filetxt"
+}
+
+test "parse masks from comma string" {
+    let masks = parse_masks("%n%, [a.%n%], [%n%]")
+    assert masks.len() == 3
+    assert masks[0] == "%n%"
+    assert masks[1] == "[a.%n%]"
+    assert masks[2] == "[%n%]"
+}
+
+test "matches mask with placeholder" {
+    assert matches_mask("photo.jpg", "photo", "%n%")
+}
+
+test "does not match substring of word" {
+    assert !matches_mask("photography.jpg", "photo", "%n%")
+}
+
+test "matches bracket mask" {
+    assert matches_mask("[photo].jpg", "photo", "[%n%]")
+}
+
+test "matches mask with literal affixes" {
+    assert matches_mask("a.photo.jpg", "photo", "a.%n%")
+}
+
+test "case insensitive matching" {
+    assert matches_mask("PHOTO.jpg", "photo", "%n%")
+}
+
+test "underscore and dot normalization" {
+    assert matches_mask("my_photo.jpg", "my photo", "%n%")
+}
+
+test "find matching folders" {
+    let folders: Vec<str> = ["photo", "images", "documents"].to_vec()
+    let masks: Vec<str> = ["%n%"].to_vec()
+    let result = find_matching_folders("photo.jpg", folders, masks)
+    assert result.len() == 1
+    assert result[0] == "photo"
+}

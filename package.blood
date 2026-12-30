@@ -1,0 +1,5 @@
+Package {
+    name: "file_sorter"
+    version: "0.1.0"
+    entry: "file_sorter.main"
+}

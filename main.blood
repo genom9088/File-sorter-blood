@@ -1,0 +1,19 @@
+namespace file_sorter
+
+pub fn main() -> u8 fails { std.sys.IoError } {
+    provide { std.sys.Host } {
+        std.sys.Stdio.write_out("File Sorter (Blood)\n")?
+        std.sys.Stdio.write_out("Matching module loaded: ")?
+        let test_result = file_sorter.matching.matches_mask("photo.jpg", "photo", "%n%")
+        if test_result {
+            std.sys.Stdio.write_out("OK\n")?
+        } else {
+            std.sys.Stdio.write_out("FAIL\n")?
+        }
+        0
+    }
+}
+
+test "main module loads" {
+    assert file_sorter.matching.normalize_name("test_file.txt") == "test filetxt"
+}

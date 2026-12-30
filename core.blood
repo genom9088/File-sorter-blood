@@ -1,0 +1,112 @@
+namespace file_sorter.core
+
+// Error types for sorting operations
+pub enum SortingError {
+    SourceNotFound { path: str },
+    DestinationNotFound { path: str },
+    NoMasks,
+    FileBlocked { name: str },
+    EmptyGroup { folder: str },
+}
+
+// A file entry with its match information
+pub struct FileEntry {
+    pub path: str,
+    pub matches: Vec<str>,
+    pub assigned_folder: Option<str>,
+    pub manual_assignment: bool,
+}
+
+// Constructor  
+pub fn FileEntry.new(path: str) -> FileEntry {
+    FileEntry {
+        path: path.clone(),
+        matches: Vec.new<str>(),
+        assigned_folder: .None,
+        manual_assignment: false,
+    }
+}
+
+// Get the destination folder (manual assignment or single match)
+pub fn FileEntry.destination_folder(entry: FileEntry) -> Option<str> {
+    if entry.manual_assignment {
+        return entry.assigned_folder.clone()
+    }
+    if entry.matches.len() == 1 {
+        return .Some(entry.matches[0].clone())
+    }
+    .None
+}
+
+// Get status: "ready", "ambiguous", or "unmatched"
+pub fn FileEntry.status(entry: FileEntry) -> str {
+    if entry.manual_assignment {
+        if entry.assigned_folder is .Some(_) {
+            return "ready"
+        }
+        return "unmatched"
+    }
+    if entry.matches.len() == 1 {
+        return "ready"
+    }
+    if entry.matches.len() > 1 {
+        return "ambiguous"
+    }
+    "unmatched"
+}
+
+// Manually assign a folder
+pub fn FileEntry.assign(mut entry: FileEntry, folder_name: str) {
+    entry.assigned_folder = .Some(folder_name.clone())
+    entry.manual_assignment = true
+}
+
+// Reset manual assignment
+pub fn FileEntry.reset_assignment(mut entry: FileEntry) {
+    entry.assigned_folder = .None
+    entry.manual_assignment = false
+}
+
+// Result of scanning folders
+pub struct ScanResult {
+    pub source: str,
+    pub destination: str,
+    pub folders: Vec<str>,
+    pub files: Vec<FileEntry>,
+}
+
+test "FileEntry single match is ready" {
+    let entry = FileEntry.new("file.txt")
+    entry.matches.push("photos")
+    assert FileEntry.status(entry) == "ready"
+    let dest = FileEntry.destination_folder(entry)
+    assert dest is .Some("photos")
+}
+
+test "FileEntry multiple matches is ambiguous" {
+    let entry = FileEntry.new("file.txt")
+    entry.matches.push("photos")
+    entry.matches.push("images")
+    assert FileEntry.status(entry) == "ambiguous"
+    assert FileEntry.destination_folder(entry) is .None
+}
+
+test "FileEntry manual assignment overrides" {
+    let entry = FileEntry.new("file.txt")
+    entry.matches.push("photos")
+    entry.matches.push("images")
+    FileEntry.assign(mut entry, "images")
+    assert FileEntry.status(entry) == "ready"
+    let dest = FileEntry.destination_folder(entry)
+    assert dest is .Some("images")
+}
+
+test "FileEntry reset assignment" {
+    let entry = FileEntry.new("file.txt")
+    entry.matches.push("photos")
+    FileEntry.assign(mut entry, "other")
+    FileEntry.reset_assignment(mut entry)
+    assert FileEntry.status(entry) == "ready"
+    let dest = FileEntry.destination_folder(entry)
+    assert dest is .Some("photos")
+}

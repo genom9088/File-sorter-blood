@@ -1,0 +1,58 @@
+namespace file_sorter.settings
+
+// Default masks
+pub fn default_masks() -> Vec<str> {
+    let masks = Vec.new<str>()
+    masks.push("%n%")
+    masks
+}
+
+// Clean masks: remove empty and duplicates
+pub fn clean_masks(masks: Vec<str>) -> Vec<str> {
+    let result = Vec.new<str>()
+    for mask in masks {
+        let trimmed = mask.trim()
+        if !trimmed.is_empty() {
+            let found = false
+            for existing in result {
+                if existing == trimmed {
+                    found = true
+                    break
+                }
+            }
+            if !found {
+                result.push(trimmed.clone())
+            }
+        }
+    }
+    result
+}
+
+// Parse masks from a comma-separated string
+pub fn parse_masks(value: str) -> Vec<str> {
+    file_sorter.matching.parse_masks(value)
+}
+
+test "default masks contains %n%" {
+    let masks = default_masks()
+    assert masks.len() == 1
+    assert masks[0] == "%n%"
+}
+
+test "clean masks removes duplicates" {
+    let masks: Vec<str> = ["%n%", "%n%", "[%n%]"].to_vec()
+    let cleaned = clean_masks(masks)
+    assert cleaned.len() == 2
+}
+
+test "clean masks removes empty" {
+    let masks: Vec<str> = ["", "  ", "%n%"].to_vec()
+    let cleaned = clean_masks(masks)
+    assert cleaned.len() == 1
+    assert cleaned[0] == "%n%"
+}
+
+test "parse masks from string" {
+    let masks = parse_masks("%n%, [a.%n%], [%n%]")
+    assert masks.len() == 3
+}

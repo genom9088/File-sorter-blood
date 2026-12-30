@@ -1,15 +1,79 @@
 namespace file_sorter
 
+// Print usage information
+fn print_usage() needs { std.sys.Stdio } fails { std.sys.IoError } {
+    std.sys.Stdio.write_out("File Sorter (Blood)\n")?
+    std.sys.Stdio.write_out("Usage: filesorter <source_dir> <destination_dir> [masks]\n")?
+    std.sys.Stdio.write_out("\n")?
+    std.sys.Stdio.write_out("Example:\n")?
+    std.sys.Stdio.write_out("  filesorter ./incoming ./sorted \"%n%, [a.%n%], [%n%]\"\n")?
+    std.sys.Stdio.write_out("\n")?
+    std.sys.Stdio.write_out("Masks use %n% as placeholder for folder names.\n")?
+}
+
+// Main entry point
 pub fn main() -> u8 fails { std.sys.IoError } {
     provide { std.sys.Host } {
-        std.sys.Stdio.write_out("File Sorter (Blood)\n")?
-        std.sys.Stdio.write_out("Matching module loaded: ")?
-        let test_result = file_sorter.matching.matches_mask("photo.jpg", "photo", "%n%")
-        if test_result {
-            std.sys.Stdio.write_out("OK\n")?
-        } else {
-            std.sys.Stdio.write_out("FAIL\n")?
+        let args = std.os.args()
+        if args.len() < 3 {
+            print_usage()?
+            return 1
         }
+        
+        let source_dir = args[1].clone()
+        let dest_dir = args[2].clone()
+        
+        // Parse masks (default to %n% if not provided)
+        let masks = if args.len() > 3 {
+            file_sorter.matching.parse_masks(args[3].clone())
+        } else {
+            let default = Vec.new<str>()
+            default.push("%n%")
+            default
+        }
+        
+        std.sys.Stdio.write_out("Scanning folders...\n")?
+        std.sys.Stdio.write_out("Source: ")?
+        std.sys.Stdio.write_out(source_dir)?
+        std.sys.Stdio.write_out("\nDestination: ")?
+        std.sys.Stdio.write_out(dest_dir)?
+        std.sys.Stdio.write_out("\n\n")?
+        
+        // Scan and find matches
+        let scan_result = file_sorter.core.scan_folders(
+            source_dir,
+            dest_dir,
+            masks,
+        ) catch { e => {
+            std.sys.Stdio.write_out("Error scanning folders\n")?
+            return 1
+        } }
+        
+        std.sys.Stdio.write_out("Found ")?
+        let count_str = std.text.show(scan_result.files.len())
+        std.sys.Stdio.write_out(count_str)?
+        std.sys.Stdio.write_out(" files\n\n")?
+        
+        // Display results
+        for entry in scan_result.files {
+            let status = file_sorter.core.FileEntry.status(entry)
+            std.sys.Stdio.write_out("  ")?
+            std.sys.Stdio.write_out(entry.path)?
+            std.sys.Stdio.write_out(" -> ")?
+            std.sys.Stdio.write_out(status)?
+            if entry.matches.len() > 0 {
+                std.sys.Stdio.write_out(" (matches: ")?
+                for i in 0..entry.matches.len() {
+                    if i > 0 {
+                        std.sys.Stdio.write_out(", ")?
+                    }
+                    std.sys.Stdio.write_out(entry.matches[i])?
+                }
+                std.sys.Stdio.write_out(")")?
+            }
+            std.sys.Stdio.write_out("\n")?
+        }
+        
         0
     }
 }

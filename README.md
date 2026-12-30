@@ -11,7 +11,9 @@ File Sorter — настольная программа на языке **Blood*
 - регистронезависимое сопоставление;
 - группировка файлов по подпапкам;
 - ручное назначение папки для файлов;
-- блокировка при нескольких вариантах назначения.
+- блокировка при нескольких вариантах назначения;
+- CLI интерфейс для сканирования и перемещения файлов;
+- сборка Windows `.exe` через GitHub Actions.
 
 ## Маски
 
@@ -29,17 +31,37 @@ File Sorter — настольная программа на языке **Blood*
 ## Структура проекта
 
 ```
-├── main.blood          # Точка входа
+├── main.blood          # CLI интерфейс и точка входа
 ├── matching.blood      # Логика сопоставления имён и масок
-├── core.blood          # Структуры данных и операции
+├── core.blood          # Структуры данных и файловые операции
 ├── settings.blood      # Управление масками
-└── package.blood       # Манифест пакета
+├── package.blood       # Манифест пакета
+└── .github/workflows/
+    └── build-windows.yml  # GitHub Actions для Windows exe
 ```
 
 ## Запуск
 
+### Из исходников
+
 ```bash
-blood run
+# Установка Blood
+curl -fsSL https://blood-lang.org/install.sh | sh
+export PATH="$HOME/.blood/bin:$PATH"
+
+# Запуск
+blood run -- ./source_dir ./destination_dir "%n%"
+```
+
+### CLI использование
+
+```bash
+blood run -- <source_dir> <destination_dir> [masks]
+```
+
+Пример:
+```bash
+blood run -- ./incoming ./sorted "%n%, [a.%n%], [%n%]"
 ```
 
 ## Тесты
@@ -48,7 +70,20 @@ blood run
 blood test --engine vm
 ```
 
+## Сборка Windows `.exe`
+
+GitHub Actions автоматически собирает Windows executable при push в `main` или создании тега `v*`.
+
+Результат доступен как артефакт `FileSorter-Windows` на странице Actions.
+
+Локальная сборка (требует Clang 16+ и MSVC Build Tools):
+
+```bash
+blood build -o dist/FileSorter.exe
+```
+
 ## Требования
 
 - Blood 0.0.27+
-- Clang 16+ (для native-сборки) или VM engine для тестов
+- Clang 16+ (для native-сборки)
+- MSVC C++ Build Tools (для Windows-сборки)

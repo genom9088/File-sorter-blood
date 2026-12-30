@@ -1,0 +1,75 @@
+name: Build Windows executable
+
+on:
+  push:
+    branches:
+      - main
+    tags:
+      - "v*"
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build-windows:
+    runs-on: windows-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Install Blood
+        shell: pwsh
+        run: |
+          Invoke-WebRequest -Uri "https://raw.githubusercontent.com/anomalyco/blood/HEAD/tools/install/install.ps1" -OutFile "install.ps1"
+          powershell -File install.ps1
+          echo "Blood installed"
+
+      - name: Setup Blood environment
+        shell: pwsh
+        run: |
+          $bloodPath = "$env:LOCALAPPDATA\Programs\Blood\bin"
+          echo "PATH=$bloodPath;$env:PATH" | Out-File -FilePath $env:GITHUB_PATH -Append
+          blood --version
+
+      - name: Install Clang and MSVC Build Tools
+        shell: pwsh
+        run: |
+          # Install LLVM/Clang via winget
+          winget install -e --id LLVM.LLVM
+          
+          # Install MSVC Build Tools
+          winget install -e --id Microsoft.VisualStudio.2022.BuildTools
+          
+          # Configure vswhere for MSVC
+          $vswhere = "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe"
+          $msvcPath = & $vswhere -latest -products * -requires Microsoft.Component.MSBuild -property installationPath
+          echo "VCToolsInstallDir=$msvcPath\VC\Auxiliary\Build" | Out-File -FilePath $env:GITHUB_ENV -Append
+          echo "PATH=$msvcPath\VC\Tools\MSVC\*\bin\Hostx64\x64;$env:PATH" | Out-File -FilePath $env:GITHUB_PATH -Append
+
+      - name: Set up Blood compiler
+        shell: pwsh
+        run: |
+          # Set BLOOD_CC to clang
+          echo "BLOOD_CC=clang" | Out-File -FilePath $env:GITHUB_ENV -Append
+          
+          # Verify clang is available
+          clang --version
+          blood --version
+
+      - name: Run tests
+        shell: pwsh
+        run: |
+          blood test --engine vm
+
+      - name: Build Windows executable
+        shell: pwsh
+        run: |
+          blood build -o dist/FileSorter.exe
+
+      - name: Upload Windows executable
+        uses: actions/upload-artifact@v4
+        with:
+          name: FileSorter-Windows
+          path: dist/FileSorter.exe
